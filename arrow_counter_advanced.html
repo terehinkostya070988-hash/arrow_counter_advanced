@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1219">
+    <meta name="description" content="Счетчик с динамическими категориями">
+    <link rel="manifest" href="manifest.json">
+    <title>Счетчик</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --accent-blue: #27A7E7;
+            --brand-navy: #112b66;
+            --text: #e6edf3;
+            --muted: #9aa7b3;
+            --ring: rgba(39, 167, 231, 0.25);
+            --bg: linear-gradient(180deg, #0e141b 0%, #0b1219 100%);
+            --panel: #111820;
+            --card: #141c24;
+            --border-color: #1f2a34;
+            --shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+            --shadow-strong: 0 24px 60px rgba(0, 0, 0, 0.5);
+            --border: var(--border-color);
+        }
+
+        body {
+            font-family: 'Segoe UI Variable Small', 'Segoe UI', 'Bahnschrift', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg);
+            min-height: 100vh;
+            padding: 24px;
+            color: var(--text);
+            overflow-x: hidden;
+            transition: background 0.3s ease, color 0.3s ease;
+            font-size: 16px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: var(--card);
+            border-radius: 0;
+            box-shadow: var(--shadow-strong);
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+            animation: containerFloat 8s ease-in-out infinite;
+        }
+
+        @keyframes containerFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .header {
+            background: var(--card);
+            padding: 28px 24px;
+            color: var(--text);
+            position: relative;
+            overflow: hidden;
+            border-bottom: 2px solid var(--border-color);
+            box-shadow: var(--shadow);
+        }
+        .header-actions { position:absolute; top:8px; right:12px; display:flex; gap:10px; z-index:50; pointer-events:auto; }
+        .title-block { text-align:center; width:100%; }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin: 0 0 8px;
+            font-weight: 800;
+            position: relative;
+            z-index: 1;
+        }
+
+        .counter {
+            font-size: 44px;
+            font-weight: 900;
+            margin: 6px 0 10px;
+            position: relative;
+            z-index: 1;
+            text-shadow: 0 4px 18px rgba(0,0,0,0.25);
+            animation: counterPulse 2.5s ease-in-out infinite;
+        }
+
+        @keyframes counterPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .button-group { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+
+        /* Windows 11-like buttons */
+        .btn11 {
+            --btn-bg: #14c7d6;
+            --corner: #21e9ff;
+            background: var(--btn-bg);
+            color: #001018;
+            border: 1px solid rgba(255,255,255,0.08);
+            padding: 10px 16px;
+            border-radius: 0;
+            font-size: 16px;
+            font-weight: 500;
+            cursor: pointer;
+            box-shadow: 0 6px 18px rgba(20,199,214,0.35);
+            transition: transform .1s ease, box-shadow .2s ease, background .2s ease, filter .2s ease;
+            backdrop-filter: saturate(140%);
+            position: relative;
+            isolation: isolate;
+        }
+        .btn11::after {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            pointer-events: none;
+            background:
+              linear-gradient(var(--corner), var(--corner)) left 6px top 6px / 24px 2px no-repeat,
+              linear-gradient(var(--corner), var(--corner)) left 6px top 6px / 2px 24px no-repeat,
+              linear-gradient(var(--corner), var(--corner)) right 6px bottom 6px / 24px 2px no-repeat,
+              linear-gradient(var(--corner), var(--corner)) right 6px bottom 6px / 2px 24px no-repeat;
+            opacity: 0;
+            filter: drop-shadow(0 0 10px var(--corner));
+            transition: opacity .2s ease, filter .2s ease;
+        }
+        .btn11:hover, .btn11:focus-visible, .btn11:active { 
+            transform: translateY(-1px);
+            box-shadow: 0 10px 26px rgba(20,199,214,0.5);
+        }
+        .btn11:hover::after, .btn11:focus-visible::after, .btn11:active::after { opacity: 1; }
+        .btn11:active { transform: translateY(0); }
+        .btn11--danger { --btn-bg:#ef4444; --corner:#ff6b6b; box-shadow: 0 6px 18px rgba(239,68,68,0.35); color:#140000; }
+        .btn11--danger:hover, .btn11--danger:focus-visible { box-shadow: 0 10px 26px rgba(239,68,68,0.5); }
+
+        .content { padding: 24px; }
+
+        .instructions {
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 0;
+            margin-bottom: 24px;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .instructions h3 {
+            color: var(--text);
+            margin-bottom: 15px;
+            font-size: 1.4rem;
+            font-weight: 700;
+        }
+
+        .instructions p {
+            color: var(--muted);
+            line-height: 1.8;
+            font-size: 1.1rem;
+        }
+
+        .input-section {
+            margin-bottom: 40px;
+        }
+
+        .input-container {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            background: var(--panel);
+            padding: 16px 20px;
+            border-radius: 0;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+        }
+
+        .type-card {
+            flex: 0 1 auto;
+            min-width: 260px;
+            max-width: 300px;
+            width: auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--card);
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--accent-blue);
+            border-radius: 0;
+            padding: 12px 14px;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: all 0.2s ease;
+        }
+
+        .type-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+
+        .type-card.selected {
+            outline: 2px solid var(--accent-blue);
+            box-shadow: 0 8px 24px rgba(39,167,231,0.15);
+        }
+
+        .type-card span[contenteditable="true"] {
+            outline: none;
+            padding: 2px 4px;
+            border-radius: 0;
+            transition: all 0.2s;
+        }
+
+        .type-card span[contenteditable="true"]:focus {
+            background: rgba(39,167,231,0.1);
+            box-shadow: inset 0 0 0 2px var(--ring);
+        }
+
+        .add-btn {
+            --btn-bg: #14c7d6;
+            --corner: #21e9ff;
+            background: var(--btn-bg);
+            color: #001018;
+            border: 1px solid rgba(255,255,255,0.08);
+            padding: 8px 12px;
+            border-radius: 0;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 500;
+            transition: transform .1s ease, box-shadow .2s ease, background .2s ease, filter .2s ease;
+            position: relative;
+            isolation: isolate;
+            box-shadow: 0 6px 18px rgba(20,199,214,0.25);
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .add-btn::after {
+            content: '';
+            position: absolute;
+            inset: -6px;
+            pointer-events: none;
+            background:
+              linear-gradient(var(--corner), var(--corner)) left 4px top 4px / 18px 2px no-repeat,
+              linear-gradient(var(--corner), var(--corner)) left 4px top 4px / 2px 18px no-repeat,
+              linear-gradient(var(--corner), var(--corner)) right 4px bottom 4px / 18px 2px no-repeat,
+              linear-gradient(var(--corner), var(--corner)) right 4px bottom 4px / 2px 18px no-repeat;
+            opacity: 0;
+            filter: drop-shadow(0 0 8px var(--corner));
+            transition: opacity .2s ease, filter .2s ease;
+        }
+        .add-btn:hover, .add-btn:focus-visible { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(20,199,214,0.4); }
+        .add-btn:hover::after, .add-btn:focus-visible::after { opacity: 1; }
+
+        .add-btn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+
+        .table-container {
+            overflow-x: auto;
+            border-radius: 0;
+            box-shadow: var(--shadow);
+            background: var(--card);
+            border: 1px solid var(--border-color);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--card);
+        }
+
+        th {
+            background: var(--panel);
+            color: var(--text);
+            padding: 14px 16px;
+            text-align: left;
+            font-weight: 800;
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        td {
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+            transition: all 0.2s ease;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        td[contenteditable="true"] {
+            outline: none;
+        }
+        td[contenteditable="true"]:focus {
+            box-shadow: inset 0 0 0 2px var(--ring);
+            border-radius: 0;
+            background: rgba(39,167,231,0.06);
+        }
+
+        tr:hover td { background: rgba(255,255,255,0.02); }
+
+        .header-row { display:flex; gap:12px; align-items:center; justify-content:space-between; }
+
+        .session-time-top {
+            position: absolute;
+            top: 8px;
+            left: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--muted);
+            z-index: 10;
+            background: var(--card);
+            padding: 6px 12px;
+            border-radius: 0;
+            border: 1px solid var(--border-color);
+        }
+
+        .header-totals {
+            margin-top:14px;
+            display:flex;
+            flex-wrap: wrap;
+            gap:12px;
+            align-items:stretch;
+        }
+
+        .header-totals-row {
+            display:grid;
+            grid-template-columns: repeat(5, minmax(140px, 1fr));
+            gap:12px;
+            width: 100%;
+            margin-bottom: 12px;
+        }
+
+        .header-totals-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .total-item {
+            text-align:center;
+            padding:12px;
+            background: var(--panel);
+            border-radius: 0;
+            border:1px solid var(--border-color);
+            position: relative;
+        }
+
+        .total-item .edit-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: rgba(39,167,231,0.2);
+            border: 1px solid var(--accent-blue);
+            color: var(--accent-blue);
+            width: 20px;
+            height: 20px;
+            border-radius: 0;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .total-item:hover .edit-btn {
+            opacity: 1;
+        }
+
+        .total-item .delete-btn {
+            position: absolute;
+            top: 4px;
+            right: 26px;
+            background: rgba(239,68,68,0.2);
+            border: 1px solid #ef4444;
+            color: #ef4444;
+            width: 20px;
+            height: 20px;
+            border-radius: 0;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .total-item:hover .delete-btn {
+            opacity: 1;
+        }
+
+        .add-category-btn {
+            text-align:center;
+            padding:12px;
+            background: var(--panel);
+            border-radius: 0;
+            border:2px dashed var(--border-color);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent-blue);
+            font-size: 24px;
+            transition: all 0.2s;
+            min-width: 140px;
+        }
+
+        .add-category-btn:hover {
+            border-color: var(--accent-blue);
+            background: rgba(39,167,231,0.1);
+            transform: scale(1.05);
+        }
+
+        .total-label {
+            font-size:12px;
+            font-weight:700;
+            color:var(--muted);
+            text-transform:uppercase;
+            letter-spacing:.06em;
+        }
+
+        .total-value {
+            font-size:26px;
+            font-weight:800;
+        }
+
+        .chart-wrap {
+            background: var(--panel);
+            border:1px solid var(--border-color);
+            border-radius: 0;
+            box-shadow: var(--shadow);
+            padding:12px;
+            margin-top:16px;
+        }
+
+        .log-panel {
+            position: fixed;
+            right: 16px;
+            bottom: 16px;
+            width: 320px;
+            max-height: 50vh;
+            overflow-y: auto;
+            background: var(--panel);
+            border:1px solid var(--border-color);
+            border-radius: 0;
+            box-shadow: var(--shadow);
+            padding:12px;
+            z-index:60;
+        }
+        .log-item {
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom:6px;
+        }
+        .animate-pop { animation: pop .25s ease-out; }
+        @keyframes pop { from { transform: scale(.97); opacity:.2 } to { transform: scale(1); opacity:1 } }
+
+        .fade-in {
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2.5rem;
+            }
+            
+            .counter {
+                font-size: 3rem;
+            }
+            
+            .content {
+                padding: 30px 20px;
+            }
+            
+            .input-container {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .type-card {
+                min-width: 100%;
+            }
+            
+            th, td {
+                padding: 15px 10px;
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="session-time-top" id="sessionTime">00:00:00</div>
+            <div class="header-row">
+                <div class="title-block">
+                    <h1>Счетчик</h1>
+                    <div class="counter" id="counter">0</div>
+                </div>
+                <div class="header-actions">
+                    <button class="btn11" onclick="addManualRow()">Добавить</button>
+                    <button class="btn11" onclick="exportToExcel()">Экспорт</button>
+                    <button class="btn11" id="timerBtn" onclick="toggleTimer()">Пауза</button>
+                    <button class="btn11 btn11--danger" onclick="resetCounter()">Сбросить</button>
+                </div>
+            </div>
+            <div class="header-totals" id="headerTotals">
+                <!-- Динамически генерируется -->
+            </div>
+        </div>
+        
+        <div class="content">
+            <div class="instructions">
+                <h3>🚀 Инструкция</h3>
+                <p>
+                    Стрелки: ↑ — +1 к первой категории, → — +1 ко второй категории, ↓ — +1 к третьей категории, ← — −1 у выбранного типа (выбор — кликом по карточке).
+                    Нажмите «Добавить», чтобы зафиксировать текущие значения в таблицу; ячейки можно редактировать вручную.
+                    Пробел — пауза/продолжение таймера. Экспорт в Excel — кнопка «Экспорт». Сброс всех значений — «Сбросить».
+                    Названия категорий можно редактировать прямо в карточках. Нажмите кнопку "+" в верхней панели, чтобы добавить новую категорию.
+                    Категории можно редактировать и удалять через кнопки в верхней панели счетчиков.
+                </p>
+            </div>
+            
+            <div class="input-section">
+                <div class="input-container" style="flex-direction: column; align-items: stretch; gap: 16px;">
+                    <div style="display:flex; gap:16px; flex-wrap:wrap; justify-content:space-between;">
+                        <!-- Категории будут добавлены динамически -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <!-- Заголовки будут добавлены динамически -->
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <!-- Строки будут добавляться динамически -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="chart-wrap">
+                <canvas id="totalsChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let counter = 0;
+        let tableRowCount = 0;
+        let sessionStartTime = Date.now();
+        let sessionTimer;
+        let isTimerPaused = false;
+        let pausedTime = 0;
+        let totalPausedTime = 0;
+
+        // Динамические категории
+        let categories = [
+            { id: 'bags', label: 'Мешки', color: '#22c55e', value: 0 },
+            { id: 'bagsYellow', label: 'Жёлтый скотч', color: '#f59e0b', value: 0 },
+            { id: 'boxes', label: 'Коробки', color: '#ef4444', value: 0 }
+        ];
+        let categoryIdCounter = 3;
+        const state = {};
+        let selectedType = 'bags';
+        
+        // Инициализация state из categories
+        categories.forEach(cat => {
+            state[cat.id] = cat.value;
+        });
+
+        // Persistence
+        const STORE_KEY = 'arrow_counter_v3';
+        function saveState() {
+            const rows = Array.from(document.querySelectorAll('#tableBody tr')).map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent));
+            const payload = { 
+                categories, 
+                categoryIdCounter,
+                state, 
+                counter, 
+                tableRowCount, 
+                sessionStartTime, 
+                isTimerPaused, 
+                pausedTime, 
+                totalPausedTime, 
+                rows, 
+                chartPoints,
+                selectedType
+            };
+            localStorage.setItem(STORE_KEY, JSON.stringify(payload));
+        }
+        function loadState() {
+            const raw = localStorage.getItem(STORE_KEY);
+            if (!raw) return;
+            try {
+                const data = JSON.parse(raw);
+                if (!data) return;
+                if (Array.isArray(data.categories)) {
+                    categories = data.categories;
+                    categoryIdCounter = data.categoryIdCounter || categories.length;
+                    // Обновляем state из categories
+                    categories.forEach(cat => {
+                        state[cat.id] = cat.value || 0;
+                    });
+                }
+                Object.assign(state, data.state||{});
+                counter = data.counter||0;
+                tableRowCount = data.tableRowCount||0;
+                sessionStartTime = data.sessionStartTime||Date.now();
+                isTimerPaused = !!data.isTimerPaused;
+                pausedTime = data.pausedTime||0;
+                totalPausedTime = data.totalPausedTime||0;
+                selectedType = data.selectedType || (categories.length > 0 ? categories[0].id : 'bags');
+                if (Array.isArray(data.rows)) {
+                    const body = document.getElementById('tableBody');
+                    body.innerHTML = '';
+                    data.rows.forEach(arr => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = arr.map((v,i) => i===0 ? `<td>${v}</td>` : `<td data-editable="1" contenteditable="true">${v}</td>`).join('');
+                        body.appendChild(tr);
+                    });
+                }
+                chartPoints = Array.isArray(data.chartPoints) ? data.chartPoints : [];
+                renderCategories();
+                renderHeaderTotals();
+                updateTableHeader();
+            } catch(e) {
+                console.error('Ошибка загрузки состояния:', e);
+            }
+        }
+        setInterval(saveState, 1500);
+
+        // Обработчик нажатий клавиш
+        document.addEventListener('keydown', function(event) {
+            // Пропускаем обработку стрелок, если пользователь редактирует текст
+            const isEditing = event.target && (event.target.isContentEditable || event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA');
+            
+            // Стрелки: ↑ первая категория, → вторая, ↓ третья, ← минус у выбранного типа
+            if (['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].includes(event.code)) {
+                if (isEditing) {
+                    // Разрешаем нормальное редактирование текста
+                    return;
+                }
+                event.preventDefault();
+                if (categories.length === 0) return;
+                if (event.code === 'ArrowUp' && categories.length > 0) { 
+                    selectedType = categories[0].id; 
+                    inc(categories[0].id, 1); 
+                    highlightSelected(); 
+                }
+                if (event.code === 'ArrowRight' && categories.length > 1) { 
+                    selectedType = categories[1].id; 
+                    inc(categories[1].id, 1); 
+                    highlightSelected(); 
+                }
+                if (event.code === 'ArrowDown' && categories.length > 2) { 
+                    selectedType = categories[2].id; 
+                    inc(categories[2].id, 1); 
+                    highlightSelected(); 
+                }
+                if (event.code === 'ArrowLeft') { inc(selectedType, -1); }
+            }
+            
+            // Обработка пробела для паузы/продолжения таймера
+            if (event.code === 'Space' && !isEditing) {
+                event.preventDefault();
+                toggleTimer();
+            }
+        });
+
+        // Рендеринг категорий в input-section
+        function renderCategories() {
+            const container = document.querySelector('.input-container > div');
+            if (!container) return;
+            container.innerHTML = '';
+            
+            categories.forEach(cat => {
+                const card = document.createElement('div');
+                card.className = 'type-card';
+                card.setAttribute('data-type', cat.id);
+                card.style.borderLeftColor = cat.color;
+                
+                card.innerHTML = `
+                    <span id="label-${cat.id}" contenteditable="true" style="outline:none;">${cat.label}</span>
+                    <div>
+                        <button class="add-btn" style="padding:8px 14px;" onclick="inc('${cat.id}',-1)">−</button>
+                        <span id="${cat.id}Val" style="margin:0 10px; font-weight:800;">${state[cat.id] || 0}</span>
+                        <button class="add-btn" style="padding:8px 14px;" onclick="inc('${cat.id}',1)">+</button>
+                    </div>
+                `;
+                container.appendChild(card);
+                card.addEventListener('click', () => {
+                    selectedType = cat.id;
+                    highlightSelected();
+                });
+                // Редактирование названия
+                const labelEl = card.querySelector(`#label-${cat.id}`);
+                labelEl.addEventListener('blur', () => {
+                    cat.label = (labelEl.textContent || '').trim() || cat.label;
+                    renderHeaderTotals();
+                    updateTableHeader();
+                    saveState();
+                });
+            });
+            highlightSelected();
+        }
+
+        // Рендеринг header-totals с учетом 5 колонок в строке
+        function renderHeaderTotals() {
+            const container = document.getElementById('headerTotals');
+            if (!container) return;
+            container.innerHTML = '';
+            
+            const itemsPerRow = 5;
+            
+            // Если нет категорий, создаем строку только с кнопкой "+"
+            if (categories.length === 0) {
+                const row = document.createElement('div');
+                row.className = 'header-totals-row';
+                row.appendChild(createAddCategoryButton());
+                container.appendChild(row);
+                return;
+            }
+            
+            // Первая строка: категории + итог + кнопка "+" (если поместится)
+            const firstRowItems = [];
+            
+            // Добавляем категории в первую строку
+            // Если категорий <= 4, то все поместятся вместе с "Итого" и кнопкой "+"
+            // Если категорий > 4, то первые 4 категории + "Итого" (кнопка "+" переносится)
+            const maxCategoriesInFirstRow = Math.min(categories.length, itemsPerRow - 1); // -1 для "Итого"
+            for (let i = 0; i < maxCategoriesInFirstRow; i++) {
+                firstRowItems.push(categories[i]);
+            }
+            
+            // Добавляем "Итого" в первую строку
+            firstRowItems.push({ id: 'total', label: 'Итого (все)', isTotal: true });
+            
+            // Создаем первую строку
+            const firstRow = document.createElement('div');
+            firstRow.className = 'header-totals-row';
+            firstRowItems.forEach(item => {
+                if (item.isTotal) {
+                    firstRow.appendChild(createTotalItem(item));
+                } else {
+                    firstRow.appendChild(createCategoryItem(item));
+                }
+            });
+            // Добавляем кнопку "+" если есть место
+            if (firstRowItems.length < itemsPerRow) {
+                firstRow.appendChild(createAddCategoryButton());
+            }
+            container.appendChild(firstRow);
+            
+            // Остальные строки для категорий (начиная с maxCategoriesInFirstRow-й, если есть)
+            let currentRow = null;
+            for (let i = maxCategoriesInFirstRow; i < categories.length; i++) {
+                if (!currentRow || currentRow.children.length >= itemsPerRow) {
+                    // Новая строка
+                    currentRow = document.createElement('div');
+                    currentRow.className = 'header-totals-row';
+                    container.appendChild(currentRow);
+                }
+                currentRow.appendChild(createCategoryItem(categories[i]));
+            }
+            
+            // Если кнопка "+" не поместилась в первую строку, добавляем её в последнюю строку
+            if (firstRowItems.length >= itemsPerRow) {
+                if (!currentRow) {
+                    currentRow = document.createElement('div');
+                    currentRow.className = 'header-totals-row';
+                    container.appendChild(currentRow);
+                }
+                // Добавляем кнопку "+" если есть место
+                if (currentRow.children.length < itemsPerRow) {
+                    currentRow.appendChild(createAddCategoryButton());
+                }
+            } else if (currentRow && currentRow.children.length < itemsPerRow && !currentRow.querySelector('.add-category-btn')) {
+                // Если кнопка "+" уже в первой строке, но есть еще строки, проверяем последнюю
+                currentRow.appendChild(createAddCategoryButton());
+            }
+        }
+
+        function createCategoryItem(cat) {
+            const item = document.createElement('div');
+            item.className = 'total-item';
+            item.setAttribute('data-category-id', cat.id);
+            item.innerHTML = `
+                <button class="edit-btn" onclick="editCategory('${cat.id}')" title="Редактировать">✎</button>
+                <button class="delete-btn" onclick="deleteCategory('${cat.id}')" title="Удалить">×</button>
+                <div id="total-label-${cat.id}" class="total-label" contenteditable="true">${cat.label}</div>
+                <div class="total-value" id="total-${cat.id}">${state[cat.id] || 0}</div>
+            `;
+            // Редактирование названия
+            const labelEl = item.querySelector(`#total-label-${cat.id}`);
+            labelEl.addEventListener('blur', () => {
+                cat.label = (labelEl.textContent || '').trim() || cat.label;
+                const inputLabel = document.getElementById(`label-${cat.id}`);
+                if (inputLabel) inputLabel.textContent = cat.label;
+                updateTableHeader();
+                saveState();
+            });
+            return item;
+        }
+
+        function createTotalItem(item) {
+            const div = document.createElement('div');
+            div.className = 'total-item';
+            div.innerHTML = `
+                <div class="total-label">${item.label}</div>
+                <div class="total-value" id="totalAll">${counter}</div>
+            `;
+            return div;
+        }
+
+        function createAddCategoryButton() {
+            const btn = document.createElement('div');
+            btn.className = 'add-category-btn';
+            btn.innerHTML = '+';
+            btn.onclick = addNewCategory;
+            return btn;
+        }
+
+        function addNewCategory() {
+            const newId = `cat_${categoryIdCounter++}`;
+            const newCategory = {
+                id: newId,
+                label: `Категория ${categories.length + 1}`,
+                color: `hsl(${(categories.length * 60) % 360}, 70%, 50%)`,
+                value: 0
+            };
+            categories.push(newCategory);
+            state[newId] = 0;
+            renderCategories();
+            renderHeaderTotals();
+            updateTableHeader();
+            saveState();
+            noteAction(`Добавлена категория: ${newCategory.label}`);
+        }
+
+        function editCategory(id) {
+            const cat = categories.find(c => c.id === id);
+            if (!cat) return;
+            const labelEl = document.getElementById(`total-label-${id}`);
+            if (labelEl) {
+                labelEl.focus();
+                const range = document.createRange();
+                range.selectNodeContents(labelEl);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+        }
+
+        function deleteCategory(id) {
+            if (categories.length <= 1) {
+                alert('Нельзя удалить последнюю категорию!');
+                return;
+            }
+            if (!confirm('Удалить эту категорию?')) return;
+            
+            const index = categories.findIndex(c => c.id === id);
+            if (index === -1) return;
+            
+            categories.splice(index, 1);
+            delete state[id];
+            
+            // Если удалена выбранная категория, выбираем первую
+            if (selectedType === id) {
+                selectedType = categories.length > 0 ? categories[0].id : '';
+            }
+            
+            renderCategories();
+            renderHeaderTotals();
+            updateTableHeader();
+            updateTotals();
+            saveState();
+            noteAction('Категория удалена');
+        }
+
+        function updateTableHeader() {
+            const thead = document.querySelector('table thead tr');
+            if (!thead) return;
+            thead.innerHTML = '<th>№</th>';
+            categories.forEach(cat => {
+                const th = document.createElement('th');
+                th.id = `th-${cat.id}`;
+                th.textContent = cat.label;
+                thead.appendChild(th);
+            });
+            thead.innerHTML += '<th>Итого</th><th>Комментарий</th>';
+        }
+
+        function addManualRow() {
+            tableRowCount++;
+            const tableBody = document.getElementById('tableBody');
+            const row = document.createElement('tr');
+            
+            let rowHtml = `<td>${tableRowCount}</td>`;
+            categories.forEach(cat => {
+                rowHtml += `<td data-editable="1" contenteditable="true">${state[cat.id] || 0}</td>`;
+            });
+            const total = categories.reduce((sum, cat) => sum + (state[cat.id] || 0), 0);
+            rowHtml += `<td data-editable="1" contenteditable="true">${total}</td>`;
+            rowHtml += `<td data-editable="1" contenteditable="true"></td>`;
+            
+            row.innerHTML = rowHtml;
+            row.classList.add('fade-in');
+            tableBody.appendChild(row);
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            
+            updateTotals();
+            noteAction('Добавлена запись');
+        }
+
+        function updateTotals() {
+            counter = categories.reduce((sum, cat) => sum + (state[cat.id] || 0), 0);
+            document.getElementById('counter').textContent = counter;
+            
+            // Обновляем значения в карточках
+            categories.forEach(cat => {
+                const valEl = document.getElementById(`${cat.id}Val`);
+                if (valEl) valEl.textContent = state[cat.id] || 0;
+                const totalEl = document.getElementById(`total-${cat.id}`);
+                if (totalEl) totalEl.textContent = state[cat.id] || 0;
+            });
+            
+            const totalAllEl = document.getElementById('totalAll');
+            if (totalAllEl) totalAllEl.textContent = counter;
+        }
+
+        function inc(type, delta) {
+            const cat = categories.find(c => c.id === type);
+            if (!cat) return;
+            
+            const before = state[type] || 0;
+            state[type] = Math.max(0, before + Number(delta));
+            cat.value = state[type];
+            updateTotals();
+            pushChartPoint();
+            beep(delta);
+            const sign = delta >= 0 ? `+${delta}` : `${delta}`;
+            noteAction(`${cat.label}: ${sign} → ${state[type]}`);
+        }
+
+        function highlightSelected() {
+            document.querySelectorAll('.type-card').forEach(card => {
+                const isSel = card.getAttribute('data-type') === selectedType;
+                if (isSel) {
+                    card.classList.add('selected');
+                } else {
+                    card.classList.remove('selected');
+                }
+            });
+        }
+
+        function updateSessionTime() {
+            if (isTimerPaused) return;
+            
+            const now = Date.now();
+            const elapsed = now - sessionStartTime - totalPausedTime;
+            const hours = Math.floor(elapsed / 3600000);
+            const minutes = Math.floor((elapsed % 3600000) / 60000);
+            const seconds = Math.floor((elapsed % 60000) / 1000);
+            
+            const timeString = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            document.getElementById('sessionTime').textContent = timeString;
+        }
+
+        function toggleTimer() {
+            const timerBtn = document.getElementById('timerBtn');
+            
+            if (isTimerPaused) {
+                isTimerPaused = false;
+                totalPausedTime += Date.now() - pausedTime;
+                timerBtn.textContent = 'Пауза';
+                timerBtn.classList.remove('paused');
+            } else {
+                isTimerPaused = true;
+                pausedTime = Date.now();
+                timerBtn.textContent = '▶️ Продолжить';
+                timerBtn.classList.add('paused');
+            }
+        }
+
+        function resetCounter() {
+            counter = 0;
+            tableRowCount = 0;
+            sessionStartTime = Date.now();
+            isTimerPaused = false;
+            totalPausedTime = 0;
+            
+            const timerBtn = document.getElementById('timerBtn');
+            timerBtn.textContent = 'Пауза';
+            timerBtn.classList.remove('paused');
+            
+            // Сбрасываем все категории
+            categories.forEach(cat => {
+                state[cat.id] = 0;
+                cat.value = 0;
+            });
+            
+            selectedType = categories.length > 0 ? categories[0].id : '';
+            highlightSelected();
+            document.getElementById('counter').textContent = 0;
+            document.getElementById('tableBody').innerHTML = '';
+            updateTotals();
+            renderHeaderTotals();
+            noteAction('Сброс');
+            chartPoints = [];
+            buildChart();
+        }
+
+        function exportToExcel() {
+            const data = [];
+            const headerRow = ['№'];
+            categories.forEach(cat => {
+                headerRow.push(cat.label);
+            });
+            headerRow.push('Итого', 'Комментарий');
+            data.push(headerRow);
+            
+            const tableRows = document.querySelectorAll('#tableBody tr');
+            tableRows.forEach((row) => {
+                const cells = row.querySelectorAll('td');
+                const rowData = [];
+                cells.forEach(cell => {
+                    rowData.push(cell.textContent);
+                });
+                data.push(rowData);
+            });
+            
+            data.push([]);
+            data.push(['ИТОГИ', '', '']);
+            categories.forEach(cat => {
+                data.push([cat.label, state[cat.id] || 0, '']);
+            });
+            data.push(['Итого (все)', counter, '']);
+            data.push(['Время сессии', document.getElementById('sessionTime').textContent, '']);
+            
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            ws['!cols'] = [
+                { width: 10 },
+                { width: 20 },
+                { width: 30 }
+            ];
+            
+            XLSX.utils.book_append_sheet(wb, ws, 'Счетчик');
+            const fileName = `счетчик_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.xlsx`;
+            XLSX.writeFile(wb, fileName);
+        }
+
+        sessionTimer = setInterval(updateSessionTime, 1000);
+
+        // Chart
+        let chart;
+        let chartPoints = [];
+        function buildChart() {
+            const ctx = document.getElementById('totalsChart');
+            if (!ctx) return;
+            if (chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: chartPoints.map(p => p.t),
+                    datasets: [{
+                        label: 'Итого',
+                        data: chartPoints.map(p => p.v),
+                        borderColor: '#21e9ff',
+                        backgroundColor: 'rgba(33,233,255,0.15)',
+                        tension: .25,
+                        fill: true
+                    }]
+                },
+                options: {
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+        function pushChartPoint() {
+            chartPoints.push({ t: new Date().toLocaleTimeString(), v: counter });
+            if (chartPoints.length > 120) chartPoints.shift();
+            buildChart();
+        }
+
+        // Log & beep
+        const logPanel = document.createElement('div');
+        logPanel.className = 'log-panel';
+        logPanel.innerHTML = '<div style="font-weight:800;margin-bottom:8px;">Журнал</div>';
+        document.body.appendChild(logPanel);
+        function noteAction(text) {
+            const el = document.createElement('div');
+            el.className = 'log-item animate-pop';
+            el.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+            logPanel.prepend(el);
+            while(logPanel.children.length > 40) logPanel.removeChild(logPanel.lastChild);
+        }
+        // Глобальный AudioContext для звуков
+        let audioContext = null;
+        function initAudio() {
+            if (!audioContext) {
+                try {
+                    audioContext = new (window.AudioContext||window.webkitAudioContext)();
+                } catch(e) {
+                    console.error('AudioContext не поддерживается');
+                }
+            }
+            // Возобновляем контекст, если он приостановлен (требование браузеров)
+            if (audioContext && audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        }
+
+        function beep(delta) {
+            try {
+                initAudio();
+                if (!audioContext) return;
+                
+                // Возобновляем контекст, если приостановлен
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().catch(() => {});
+                }
+                
+                const t = audioContext.currentTime;
+                const master = audioContext.createGain();
+                master.connect(audioContext.destination);
+                master.gain.value = 0.4; // Достаточно громко
+                
+                // Простой и надежный звук - короткий клик
+                const click = audioContext.createOscillator();
+                const clickGain = audioContext.createGain();
+                click.type = 'square'; // Квадратная волна для четкого звука
+                click.frequency.value = delta < 0 ? 150 : 200; // Разная высота для плюс/минус
+                
+                click.connect(clickGain);
+                clickGain.connect(master);
+                
+                // Очень быстрая атака и затухание (короткий клик)
+                clickGain.setValueAtTime(0, t);
+                clickGain.linearRampToValueAtTime(0.8, t + 0.001); // Мгновенная атака
+                clickGain.exponentialRampToValueAtTime(0.01, t + 0.03); // Быстрое затухание
+                
+                click.start(t);
+                click.stop(t + 0.03);
+                
+            } catch(e) {
+                console.error('Ошибка воспроизведения звука:', e);
+            }
+        }
+
+        // Инициализация аудио при первом взаимодействии (требование браузеров)
+        let audioInitialized = false;
+        function initAudioOnInteraction() {
+            if (!audioInitialized) {
+                initAudio();
+                audioInitialized = true;
+            }
+        }
+        // Инициализируем аудио при любом взаимодействии
+        document.addEventListener('click', initAudioOnInteraction, { once: true });
+        document.addEventListener('keydown', initAudioOnInteraction, { once: true });
+        document.addEventListener('touchstart', initAudioOnInteraction, { once: true });
+
+        // Фокус на странице для корректной работы клавиш
+        window.addEventListener('load', function() {
+            loadState();
+            renderCategories();
+            renderHeaderTotals();
+            updateTableHeader();
+            document.body.focus();
+            updateTotals();
+            highlightSelected();
+            buildChart();
+            
+            // Регистрация Service Worker для PWA
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch(err => {
+                    console.log('Service Worker не зарегистрирован:', err);
+                });
+            }
+        });
+    </script>
+</body>
+</html>

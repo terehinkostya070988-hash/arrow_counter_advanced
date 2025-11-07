@@ -1,0 +1,14 @@
+{
+  "name": "Arrow Counter Advanced",
+  "short_name": "Arrow",
+  "start_url": "./arrow_counter_advanced.html",
+  "display": "standalone",
+  "background_color": "#0b1219",
+  "theme_color": "#0b1219",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
+
+
